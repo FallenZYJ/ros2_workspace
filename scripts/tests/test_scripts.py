@@ -59,6 +59,17 @@ sys.exit(int(os.environ.get('RESULT_STATUS' if sys.argv[1] == 'test-result' else
         self.env['RESULT_STATUS'] = '1'
         self.assertEqual(self.run_script('test.sh').returncode, 1)
 
+    def test_test_prefers_command_failure_code_over_result_failure(self):
+        self.env['RUN_STATUS'] = '8'
+        self.env['RESULT_STATUS'] = '1'
+        result = self.run_script('test.sh', '--packages-select', 'robot_diagnostics')
+        self.assertEqual(result.returncode, 8)
+        self.assertEqual(self.recorded(), [
+            [str(self.root), 'yes',
+             ['test', '--return-code-on-test-failure', '--packages-select', 'robot_diagnostics']],
+            [str(self.root), 'yes', ['test-result', '--all', '--verbose']],
+        ])
+
     def test_success(self):
         self.assertEqual(self.run_script('build.sh').returncode, 0)
         self.assertEqual(self.run_script('test.sh').returncode, 0)
@@ -166,6 +177,17 @@ source "$1" || exit $?
         self.assertTrue((self.root / 'src').is_dir())
         for name in ['build', 'install', 'log']:
             self.assertFalse((self.root / name).exists())
+
+    def test_clean_rejects_multiple_arguments_without_deleting(self):
+        for name in ['build', 'install', 'log']:
+            (self.root / name).mkdir()
+            (self.root / name / 'marker').touch()
+        for args in [('--yes', '--yes'), ('--yes', '--force')]:
+            result = self.run_script('clean.sh', *args)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn('Usage:', result.stderr)
+            for name in ['build', 'install', 'log']:
+                self.assertTrue((self.root / name / 'marker').exists())
 
     def test_clean_rejects_links_before_any_deletion(self):
         (self.root / 'build').mkdir()
